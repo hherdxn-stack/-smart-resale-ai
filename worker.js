@@ -489,7 +489,110 @@ export default {
       }
     }
 
-    // 9. Existing setup endpoint
+    // 9. Test market source connections
+    if (
+      url.pathname === "/api/test-sources" &&
+      request.method === "GET"
+    ) {
+      try {
+        const result = await env.DB.prepare(`
+          SELECT id, source_name, country, source_url
+          FROM market_sources
+          WHERE source_url IS NOT NULL
+          ORDER BY id
+        `).all();
+
+        const checks = [];
+
+        for (const source of result.results) {
+          const started = Date.now();
+
+          try {
+            const target = new URL(source.source_url);
+
+            const allowedHosts = [
+              "nogp.gov.iq",
+              "api.turkiyeapi.dev"
+            ];
+
+            if (!allowedHosts.includes(target.hostname)) {
+              throw new Error("Source domain not allowed");
+            }
+
+            if (target.protocol !== "https:") {
+              throw new Error("HTTPS required");
+            }
+
+            const response = await fetch(target.toString(), {
+              method: "GET",
+              headers: { "Accept": "application/json" },
+              signal: AbortSignal.timeout(10000)
+            });
+
+            const body = await response.text();
+
+            let preview;
+
+            try {
+              const json = JSON.parse(body);
+              preview = {
+                keys: Object.keys(json).slice(0, 10),
+                sample: Array.isArray(json.data)
+                  ? json.data.slice(0, 2)
+                  : json.data ?? json
+              };
+            } catch {
+              preview = body.slice(0, 300);
+            }
+
+            await env.DB.prepare(`
+              UPDATE market_sources
+              SET last_checked = CURRENT_TIMESTAMP
+              WHERE id = ?
+            `).bind(source.id).run();
+
+            checks.push({
+              id: source.id,
+              source: source.source_name,
+              country: source.country,
+              connected: response.ok,
+              http_status: response.status,
+              response_time_ms: Date.now() - started,
+              preview
+            });
+
+          } catch (error) {
+            await env.DB.prepare(`
+              UPDATE market_sources
+              SET last_checked = CURRENT_TIMESTAMP
+              WHERE id = ?
+            `).bind(source.id).run();
+
+            checks.push({
+              id: source.id,
+              source: source.source_name,
+              country: source.country,
+              connected: false,
+              error: error.message
+            });
+          }
+        }
+
+        return Response.json({
+          success: true,
+          tested: checks.length,
+          checks
+        });
+
+      } catch (error) {
+        return Response.json({
+          success: false,
+          error: error.message
+        }, { status: 500 });
+      }
+    }
+
+    // 10. Existing setup endpoint
     if (url.pathname === "/api/setup-db") {
       try {
         await env.DB.prepare(`
