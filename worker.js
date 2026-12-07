@@ -7,50 +7,60 @@ export default {
     if (url.pathname === "/api/health") {
       return Response.json({
         app: "Smart Resale AI",
-        status: "online"
+        status: "online",
+        database: "Cloudflare D1"
       });
     }
 
-    // Environment check
-    if (url.pathname === "/api/debug-env") {
-      return Response.json({
-        hasSupabaseUrl: Boolean(env.SUPABASE_URL),
-        hasSupabaseKey: Boolean(env.SUPABASE_SERVICE_ROLE_KEY),
-        urlType: typeof env.SUPABASE_URL
-      });
-    }
-
-    // Database connection test
+    // D1 database test
     if (url.pathname === "/api/test-db") {
-      if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
-        return Response.json({
-          database: "error",
-          hasSupabaseUrl: Boolean(env.SUPABASE_URL),
-          hasSupabaseKey: Boolean(env.SUPABASE_SERVICE_ROLE_KEY)
-        }, { status: 500 });
-      }
-
       try {
-        const supabaseUrl = env.SUPABASE_URL.replace(/\/+$/, "");
-
-        const response = await fetch(
-          `${supabaseUrl}/rest/v1/opportunities?select=id&limit=1`,
-          {
-            headers: {
-              apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-              Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
-            }
-          }
-        );
+        const result = await env.DB.prepare(
+          "SELECT COUNT(*) AS total FROM opportunities"
+        ).first();
 
         return Response.json({
-          database: response.ok ? "connected" : "error",
-          status: response.status
+          database: "connected",
+          table: "opportunities",
+          total: result.total
         });
-
       } catch (error) {
         return Response.json({
           database: "error",
+          message: error.message
+        }, { status: 500 });
+      }
+    }
+
+    // Create database table
+    if (url.pathname === "/api/setup-db") {
+      try {
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS opportunities (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            product_name TEXT NOT NULL,
+            category TEXT,
+            country TEXT NOT NULL,
+            source_name TEXT NOT NULL,
+            source_url TEXT,
+            currency TEXT NOT NULL,
+            buy_price REAL NOT NULL,
+            expected_sell_price REAL,
+            estimated_costs REAL DEFAULT 0,
+            estimated_profit REAL,
+            confidence_score INTEGER DEFAULT 0,
+            status TEXT DEFAULT 'pending',
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+          )
+        `).run();
+
+        return Response.json({
+          setup: "success",
+          table: "opportunities"
+        });
+      } catch (error) {
+        return Response.json({
+          setup: "error",
           message: error.message
         }, { status: 500 });
       }
