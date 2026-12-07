@@ -4,6 +4,10 @@
   "name": "smart-resale-ai",
   "main": "worker.js",
   "compatibility_date": "2026-12-07",
+  "keep_vars": true,
+  "vars": {
+    "SUPABASE_URL": "https://onobjhwdsngjluqtujay.supabase.co"
+  },
   "assets": {
     "directory": "./public",
     "binding": "ASSETS"
