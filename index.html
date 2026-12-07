@@ -3,22 +3,23 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Smart Resale AI</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0b1110;color:#edf5f0;font-family:Arial,sans-serif}
-header{padding:22px;background:#121d19;border-bottom:1px solid #263a30}
-h1{color:#39d98a;margin:0;font-size:24px}
-header p{color:#91a99a}
-main{padding:18px;max-width:900px;margin:auto}
-.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
-.card{background:#14211b;border:1px solid #294336;border-radius:12px;padding:18px}
-.card h3{margin-top:0;color:#39d98a}
-input,select,button{width:100%;padding:13px;margin:7px 0;border-radius:8px;border:1px solid #355342;background:#0d1712;color:white}
-button{background:#16844e;border:0;font-weight:bold}
-.result{color:#39d98a;font-size:20px}
-@media(max-width:550px){.grid{grid-template-columns:1fr}}
+header{padding:22px;background:#121d19;border-bottom:1px solid #294336}
+h1{color:#39d98a;margin:0}
+main{max-width:850px;margin:auto;padding:18px}
+.card{background:#14211b;border:1px solid #294336;border-radius:12px;padding:18px;margin:14px 0}
+input,button{width:100%;padding:13px;margin:7px 0;border-radius:8px;border:1px solid #355342;background:#0d1712;color:white}
+button{background:#16844e;border:0;font-weight:bold;cursor:pointer}
+h3{color:#39d98a}
+.hidden{display:none}
+small{color:#aabbb0}
+.product{padding:12px;border-bottom:1px solid #355342}
+#status{color:#39d98a;white-space:pre-wrap}
 </style>
 </head>
 <body>
@@ -27,31 +28,128 @@ button{background:#16844e;border:0;font-weight:bold}
 <p>منصة اكتشاف وتحليل فرص إعادة البيع</p>
 </header>
 <main>
-<h2>لوحة التحكم</h2>
-<div class="grid">
-<div class="card"><h3>AI Scanner</h3><p>تحليل المنتجات والفرص</p></div>
-<div class="card"><h3>Deal Finder</h3><p>اكتشاف فرص إعادة البيع</p></div>
-<div class="card"><h3>Price Analyzer</h3><p>تحليل أسعار السوق</p></div>
-<div class="card"><h3>Product Manager</h3><p>إدارة المنتجات</p></div>
+<div class="card" id="auth">
+<h3>تسجيل الدخول</h3>
+<input id="email" type="email" placeholder="البريد الإلكتروني">
+<input id="password" type="password" placeholder="كلمة المرور">
+<button onclick="signUp()">إنشاء حساب</button>
+<button onclick="signIn()">تسجيل الدخول</button>
 </div>
-<br>
+
+<div id="app" class="hidden">
+<div class="card">
+<h3>لوحة التحكم</h3>
+<p>مرحباً بك في Smart Resale AI</p>
+<button onclick="signOut()">تسجيل الخروج</button>
+</div>
+
+<div class="card">
+<h3>إضافة منتج</h3>
+<input id="name" placeholder="اسم المنتج">
+<input id="category" placeholder="فئة المنتج">
+<button onclick="addProduct()">حفظ المنتج</button>
+</div>
+
+<div class="card">
+<h3>منتجاتي</h3>
+<div id="products">جارٍ التحميل...</div>
+<button onclick="loadProducts()">تحديث المنتجات</button>
+</div>
+
 <div class="card">
 <h3>حاسبة الأرباح</h3>
 <input id="buy" type="number" placeholder="سعر الشراء">
 <input id="sell" type="number" placeholder="سعر البيع">
-<input id="cost" type="number" placeholder="المصاريف الإضافية" value="0">
-<button onclick="calculate()">احسب صافي الربح</button>
-<p class="result" id="result">الربح: 0</p>
+<input id="cost" type="number" placeholder="المصاريف" value="0">
+<button onclick="calculate()">احسب الربح</button>
+<h3 id="result">صافي الربح: 0</h3>
 </div>
+</div>
+<p id="status"></p>
 </main>
+
 <script>
-function calculate(){
-let b=Number(document.getElementById('buy').value);
-let s=Number(document.getElementById('sell').value);
-let c=Number(document.getElementById('cost').value);
-document.getElementById('result').textContent='صافي الربح: '+(s-b-c).toFixed(2);
+const SUPABASE_URL="https://onobjhwdsngjluqtujay.supabase.co";
+const SUPABASE_KEY="sb_publishable_ns6W25in0IpT3lr1Xpz3Fg_B9HXtSlc";
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+const statusBox=document.getElementById("status");
+
+function message(text){
+ statusBox.textContent=text;
 }
+
+async function signUp(){
+ const email=document.getElementById("email").value.trim();
+ const password=document.getElementById("password").value;
+ if(!email||password.length<6){message("أدخل البريد وكلمة مرور من 6 أحرف على الأقل");return}
+ const {error}=await db.auth.signUp({email,password});
+ message(error?error.message:"تم إنشاء الطلب. تحقق من بريدك الإلكتروني لتأكيد الحساب إذا طُلب ذلك.");
+}
+
+async function signIn(){
+ const email=document.getElementById("email").value.trim();
+ const password=document.getElementById("password").value;
+ const {error}=await db.auth.signInWithPassword({email,password});
+ if(error){message(error.message);return}
+ message("تم تسجيل الدخول");
+ await refresh();
+}
+
+async function signOut(){
+ await db.auth.signOut();
+ await refresh();
+ message("تم تسجيل الخروج");
+}
+
+async function refresh(){
+ const {data:{session}}=await db.auth.getSession();
+ document.getElementById("auth").classList.toggle("hidden",!!session);
+ document.getElementById("app").classList.toggle("hidden",!session);
+ if(session) await loadProducts();
+}
+
+async function addProduct(){
+ const {data:{user}}=await db.auth.getUser();
+ if(!user){message("سجّل الدخول أولاً");return}
+ const name=document.getElementById("name").value.trim();
+ const category=document.getElementById("category").value.trim();
+ if(!name){message("اكتب اسم المنتج");return}
+ const {error}=await db.from("products").insert({
+  name,category,user_id:user.id
+ });
+ if(error){message("خطأ: "+error.message);return}
+ document.getElementById("name").value="";
+ document.getElementById("category").value="";
+ message("تم حفظ المنتج بنجاح");
+ await loadProducts();
+}
+
+async function loadProducts(){
+ const {data,error}=await db.from("products")
+ .select("id,name,category").order("id",{ascending:false});
+ if(error){message("تعذر تحميل المنتجات: "+error.message);return}
+ const area=document.getElementById("products");
+ area.innerHTML="";
+ if(!data.length){area.textContent="لا توجد منتجات حتى الآن";return}
+ data.forEach(p=>{
+  const item=document.createElement("div");
+  item.className="product";
+  item.textContent=p.name+" — "+(p.category||"بدون فئة");
+  area.appendChild(item);
+ });
+}
+
+function calculate(){
+ const b=Number(document.getElementById("buy").value);
+ const s=Number(document.getElementById("sell").value);
+ const c=Number(document.getElementById("cost").value);
+ document.getElementById("result").textContent=
+ "صافي الربح: "+(s-b-c).toFixed(2);
+}
+
+db.auth.onAuthStateChange(()=>{refresh()});
+refresh();
 </script>
 </body>
 </html>
-
