@@ -3,7 +3,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    // Health check
+    // 1. Health check
     if (url.pathname === "/api/health") {
       return Response.json({
         app: "Smart Resale AI",
@@ -12,10 +12,10 @@ export default {
       });
     }
 
-    // Test database
+    // 2. Database test
     if (url.pathname === "/api/test-db") {
       try {
-        const result = await env.DB.prepare(
+        const opportunities = await env.DB.prepare(
           "SELECT COUNT(*) AS total FROM market_opportunities"
         ).first();
 
@@ -23,10 +23,15 @@ export default {
           "SELECT COUNT(*) AS total FROM product_categories"
         ).first();
 
+        const sources = await env.DB.prepare(
+          "SELECT COUNT(*) AS total FROM market_sources"
+        ).first();
+
         return Response.json({
           database: "connected",
-          market_opportunities: result.total,
-          product_categories: categories.total
+          market_opportunities: opportunities.total,
+          product_categories: categories.total,
+          market_sources: sources.total
         });
       } catch (error) {
         return Response.json({
@@ -36,8 +41,53 @@ export default {
       }
     }
 
-    // Save a new opportunity
-    if (url.pathname === "/api/opportunities" && request.method === "POST") {
+    // 3. List market sources
+    if (url.pathname === "/api/sources" && request.method === "GET") {
+      try {
+        const result = await env.DB.prepare(`
+          SELECT * FROM market_sources
+          ORDER BY country, id
+        `).all();
+
+        return Response.json({
+          success: true,
+          total: result.results.length,
+          sources: result.results
+        });
+      } catch (error) {
+        return Response.json({
+          success: false,
+          message: error.message
+        }, { status: 500 });
+      }
+    }
+
+    // 4. List product categories
+    if (url.pathname === "/api/categories" && request.method === "GET") {
+      try {
+        const result = await env.DB.prepare(`
+          SELECT * FROM product_categories
+          ORDER BY category_name, subcategory_name
+        `).all();
+
+        return Response.json({
+          success: true,
+          total: result.results.length,
+          categories: result.results
+        });
+      } catch (error) {
+        return Response.json({
+          success: false,
+          message: error.message
+        }, { status: 500 });
+      }
+    }
+
+    // 5. Save a new opportunity
+    if (
+      url.pathname === "/api/opportunities" &&
+      request.method === "POST"
+    ) {
       try {
         const data = await request.json();
 
@@ -52,7 +102,11 @@ export default {
         ];
 
         for (const field of required) {
-          if (data[field] === undefined || data[field] === null || data[field] === "") {
+          if (
+            data[field] === undefined ||
+            data[field] === null ||
+            data[field] === ""
+          ) {
             return Response.json({
               error: "Missing required field",
               field
@@ -67,6 +121,7 @@ export default {
         }
 
         const buyPrice = Number(data.buy_price);
+
         const sellPrice =
           data.expected_sell_price == null
             ? null
@@ -79,8 +134,10 @@ export default {
           buyPrice < 0 ||
           !Number.isFinite(costs) ||
           costs < 0 ||
-          (sellPrice !== null &&
-            (!Number.isFinite(sellPrice) || sellPrice < 0))
+          (
+            sellPrice !== null &&
+            (!Number.isFinite(sellPrice) || sellPrice < 0)
+          )
         ) {
           return Response.json({
             error: "Invalid price or costs"
@@ -148,8 +205,11 @@ export default {
       }
     }
 
-    // List saved opportunities
-    if (url.pathname === "/api/opportunities" && request.method === "GET") {
+    // 6. List saved opportunities
+    if (
+      url.pathname === "/api/opportunities" &&
+      request.method === "GET"
+    ) {
       try {
         const result = await env.DB.prepare(`
           SELECT * FROM market_opportunities
@@ -169,7 +229,7 @@ export default {
       }
     }
 
-    // Existing setup endpoint
+    // 7. Existing database setup
     if (url.pathname === "/api/setup-db") {
       try {
         await env.DB.prepare(`
@@ -203,9 +263,11 @@ export default {
       }
     }
 
+    // 8. Serve website
     return env.ASSETS.fetch(request);
   },
 
+  // 9. Scheduled task
   async scheduled(controller, env, ctx) {
     console.log("Smart Resale AI scheduled scan started");
   }
