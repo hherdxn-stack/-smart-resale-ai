@@ -1,155 +1,253 @@
 
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Smart Resale AI</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#0b1110;color:#edf5f0;font-family:Arial,sans-serif}
-header{padding:22px;background:#121d19;border-bottom:1px solid #294336}
-h1{color:#39d98a;margin:0}
-main{max-width:850px;margin:auto;padding:18px}
-.card{background:#14211b;border:1px solid #294336;border-radius:12px;padding:18px;margin:14px 0}
-input,button{width:100%;padding:13px;margin:7px 0;border-radius:8px;border:1px solid #355342;background:#0d1712;color:white}
-button{background:#16844e;border:0;font-weight:bold;cursor:pointer}
-h3{color:#39d98a}
+body{margin:0;background:#101713;color:#f1f5f2;font-family:Arial,sans-serif;padding:22px}
+.container{max-width:850px;margin:auto}
+h1{color:#65d69a}
+.card{background:#19251e;border:1px solid #304438;border-radius:14px;padding:20px;margin:18px 0}
+input,select,button{width:100%;padding:13px;margin:7px 0;border-radius:8px;border:1px solid #405548;font-size:15px}
+input,select{background:#101713;color:white}
+button{background:#35b878;color:#07150d;font-weight:bold;border:0;cursor:pointer}
+button.secondary{background:#34483c;color:white}
+button:disabled{opacity:.5}
+.product{padding:13px;border-bottom:1px solid #405548}
+.muted{color:#a8b9ad}
+#message{padding:12px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.error{background:#492323;color:#ffdada}
+.success{background:#19442e;color:#d5ffe3}
 .hidden{display:none}
-small{color:#aabbb0}
-.product{padding:12px;border-bottom:1px solid #355342}
-#status{color:#39d98a;white-space:pre-wrap}
 </style>
 </head>
 <body>
-<header>
-<h1>SMART RESALE AI</h1>
-<p>منصة اكتشاف وتحليل فرص إعادة البيع</p>
-</header>
-<main>
-<div class="card" id="auth">
-<h3>تسجيل الدخول</h3>
-<input id="email" type="email" placeholder="البريد الإلكتروني">
-<input id="password" type="password" placeholder="كلمة المرور">
-<button onclick="signUp()">إنشاء حساب</button>
-<button onclick="signIn()">تسجيل الدخول</button>
-</div>
+<div class="container">
+<h1>Smart Resale AI</h1>
+<p class="muted">Your smart product resale dashboard</p>
 
-<div id="app" class="hidden">
-<div class="card">
-<h3>لوحة التحكم</h3>
-<p>مرحباً بك في Smart Resale AI</p>
-<button onclick="signOut()">تسجيل الخروج</button>
-</div>
+<div id="message" class="hidden"></div>
 
+<section class="card" id="authBox">
+<h2>Account</h2>
+<input id="email" type="email" placeholder="Email address">
+<input id="password" type="password" placeholder="Password">
+<button id="signupBtn">Create Account</button>
+<button id="loginBtn" class="secondary">Login</button>
+</section>
+
+<section id="appBox" class="hidden">
 <div class="card">
-<h3>إضافة منتج</h3>
-<input id="name" placeholder="اسم المنتج">
-<input id="category" placeholder="فئة المنتج">
-<button onclick="addProduct()">حفظ المنتج</button>
+<h2>Dashboard</h2>
+<p id="userInfo" class="muted"></p>
+<button id="logoutBtn" class="secondary">Logout</button>
 </div>
 
 <div class="card">
-<h3>منتجاتي</h3>
-<div id="products">جارٍ التحميل...</div>
-<button onclick="loadProducts()">تحديث المنتجات</button>
+<h2>Add Product</h2>
+<input id="productName" placeholder="Product name">
+<select id="productCategory">
+<option value="">Choose category</option>
+<option>Electronics</option>
+<option>Phones</option>
+<option>Clothing</option>
+<option>Cars</option>
+<option>Home</option>
+<option>Furniture</option>
+<option>Other</option>
+</select>
+<button id="addBtn">Save Product</button>
 </div>
 
 <div class="card">
-<h3>حاسبة الأرباح</h3>
-<input id="buy" type="number" placeholder="سعر الشراء">
-<input id="sell" type="number" placeholder="سعر البيع">
-<input id="cost" type="number" placeholder="المصاريف" value="0">
-<button onclick="calculate()">احسب الربح</button>
-<h3 id="result">صافي الربح: 0</h3>
+<h2>Products</h2>
+<button id="refreshBtn" class="secondary">Refresh Products</button>
+<div id="productsList" class="muted">Loading products...</div>
 </div>
+</section>
 </div>
-<p id="status"></p>
-</main>
 
 <script>
-const SUPABASE_URL="https://onobjhwdsngjluqtujay.supabase.co";
-const SUPABASE_KEY="sb_publishable_ns6W25in0IpT3lr1Xpz3Fg_B9HXtSlc";
-const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const SUPABASE_URL = "https://onobjhwdsngjluqtujay.supabase.co";
+const SUPABASE_KEY = "sb_publishable_ns6W25in0IpT3lr1Xpz3Fg_B9HXtSlc";
 
-const statusBox=document.getElementById("status");
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-function message(text){
- statusBox.textContent=text;
+const $ = id => document.getElementById(id);
+
+function showMessage(message, type="error") {
+  $("message").textContent = message;
+  $("message").className = type;
 }
 
-async function signUp(){
- const email=document.getElementById("email").value.trim();
- const password=document.getElementById("password").value;
- if(!email||password.length<6){message("أدخل البريد وكلمة مرور من 6 أحرف على الأقل");return}
- const {error}=await db.auth.signUp({email,password});
- message(error?error.message:"تم إنشاء الطلب. تحقق من بريدك الإلكتروني لتأكيد الحساب إذا طُلب ذلك.");
+function clearMessage() {
+  $("message").className = "hidden";
 }
 
-async function signIn(){
- const email=document.getElementById("email").value.trim();
- const password=document.getElementById("password").value;
- const {error}=await db.auth.signInWithPassword({email,password});
- if(error){message(error.message);return}
- message("تم تسجيل الدخول");
- await refresh();
+function showApp(session) {
+  $("authBox").classList.add("hidden");
+  $("appBox").classList.remove("hidden");
+  $("userInfo").textContent = "Logged in: " + session.user.email;
+  loadProducts();
 }
 
-async function signOut(){
- await db.auth.signOut();
- await refresh();
- message("تم تسجيل الخروج");
+function showAuth() {
+  $("authBox").classList.remove("hidden");
+  $("appBox").classList.add("hidden");
 }
 
-async function refresh(){
- const {data:{session}}=await db.auth.getSession();
- document.getElementById("auth").classList.toggle("hidden",!!session);
- document.getElementById("app").classList.toggle("hidden",!session);
- if(session) await loadProducts();
+$("signupBtn").onclick = async () => {
+  clearMessage();
+  const email = $("email").value.trim();
+  const password = $("password").value;
+
+  if (!email || !password) {
+    return showMessage("Enter your email and password.");
+  }
+
+  $("signupBtn").disabled = true;
+  const {data, error} = await db.auth.signUp({email, password});
+  $("signupBtn").disabled = false;
+
+  if (error) return showMessage(error.message);
+
+  if (data.session) {
+    showApp(data.session);
+    showMessage("Account created successfully.", "success");
+  } else {
+    showMessage("Account created. Check your email to confirm your account.", "success");
+  }
+};
+
+$("loginBtn").onclick = async () => {
+  clearMessage();
+  const email = $("email").value.trim();
+  const password = $("password").value;
+
+  if (!email || !password) {
+    return showMessage("Enter your email and password.");
+  }
+
+  $("loginBtn").disabled = true;
+  const {data, error} = await db.auth.signInWithPassword({email, password});
+  $("loginBtn").disabled = false;
+
+  if (error) return showMessage(error.message);
+
+  showApp(data.session);
+  showMessage("Login successful.", "success");
+};
+
+$("logoutBtn").onclick = async () => {
+  const {error} = await db.auth.signOut();
+  if (error) return showMessage(error.message);
+  showAuth();
+  showMessage("Logged out successfully.", "success");
+};
+
+async function loadProducts() {
+  $("productsList").textContent = "Loading...";
+
+  const {data, error} = await db
+    .from("products")
+    .select("id,name,category")
+    .order("id", {ascending:false});
+
+  if (error) {
+    $("productsList").textContent = "Could not load products: " + error.message;
+    return;
+  }
+
+  if (!data || data.length === 0) {
+    $("productsList").textContent = "No products yet. Add your first product.";
+    return;
+  }
+
+  $("productsList").innerHTML = "";
+
+  data.forEach(product => {
+    const item = document.createElement("div");
+    item.className = "product";
+
+    const name = document.createElement("strong");
+    name.textContent = product.name || "Unnamed product";
+
+    const category = document.createElement("div");
+    category.className = "muted";
+    category.textContent = product.category || "No category";
+
+    item.appendChild(name);
+    item.appendChild(category);
+    $("productsList").appendChild(item);
+  });
 }
 
-async function addProduct(){
- const {data:{user}}=await db.auth.getUser();
- if(!user){message("سجّل الدخول أولاً");return}
- const name=document.getElementById("name").value.trim();
- const category=document.getElementById("category").value.trim();
- if(!name){message("اكتب اسم المنتج");return}
- const {error}=await db.from("products").insert({
-  name,category,user_id:user.id
- });
- if(error){message("خطأ: "+error.message);return}
- document.getElementById("name").value="";
- document.getElementById("category").value="";
- message("تم حفظ المنتج بنجاح");
- await loadProducts();
-}
+$("addBtn").onclick = async () => {
+  clearMessage();
 
-async function loadProducts(){
- const {data,error}=await db.from("products")
- .select("id,name,category").order("id",{ascending:false});
- if(error){message("تعذر تحميل المنتجات: "+error.message);return}
- const area=document.getElementById("products");
- area.innerHTML="";
- if(!data.length){area.textContent="لا توجد منتجات حتى الآن";return}
- data.forEach(p=>{
-  const item=document.createElement("div");
-  item.className="product";
-  item.textContent=p.name+" — "+(p.category||"بدون فئة");
-  area.appendChild(item);
- });
-}
+  const name = $("productName").value.trim();
+  const category = $("productCategory").value;
 
-function calculate(){
- const b=Number(document.getElementById("buy").value);
- const s=Number(document.getElementById("sell").value);
- const c=Number(document.getElementById("cost").value);
- document.getElementById("result").textContent=
- "صافي الربح: "+(s-b-c).toFixed(2);
-}
+  if (!name) return showMessage("Enter the product name.");
+  if (!category) return showMessage("Choose a category.");
 
-db.auth.onAuthStateChange(()=>{refresh()});
-refresh();
+  const {data: authData, error: authError} = await db.auth.getUser();
+
+  if (authError || !authData.user) {
+    return showMessage("Please log in again.");
+  }
+
+  $("addBtn").disabled = true;
+  $("addBtn").textContent = "Saving...";
+
+  const {error} = await db.from("products").insert({
+    name: name,
+    category: category,
+    user_id: authData.user.id
+  });
+
+  $("addBtn").disabled = false;
+  $("addBtn").textContent = "Save Product";
+
+  if (error) {
+    return showMessage("Save failed: " + error.message);
+  }
+
+  $("productName").value = "";
+  $("productCategory").value = "";
+
+  showMessage("Product saved successfully!", "success");
+  await loadProducts();
+};
+
+$("refreshBtn").onclick = loadProducts;
+
+db.auth.onAuthStateChange((event, session) => {
+  if (session) {
+    showApp(session);
+  } else {
+    showAuth();
+  }
+});
+
+(async function init() {
+  const {data, error} = await db.auth.getSession();
+
+  if (error) {
+    showMessage(error.message);
+    return;
+  }
+
+  if (data.session) {
+    showApp(data.session);
+  } else {
+    showAuth();
+  }
+})();
 </script>
 </body>
 </html>
