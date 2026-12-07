@@ -524,7 +524,6 @@ export default {
             }
 
             const response = await fetch(target.toString(), {
-              method: "GET",
               headers: { "Accept": "application/json" },
               signal: AbortSignal.timeout(10000)
             });
@@ -592,7 +591,96 @@ export default {
       }
     }
 
-    // 10. Existing setup endpoint
+    // 10. OpenSooq search - Iraq and Turkey
+    if (
+      url.pathname === "/api/search-opensooq" &&
+      request.method === "GET"
+    ) {
+      try {
+        if (!env.API_SH_KEY) {
+          return Response.json({
+            success: false,
+            error: "API_SH_KEY secret is missing"
+          }, { status: 500 });
+        }
+
+        const country = url.searchParams.get("country") || "iq";
+        const query = url.searchParams.get("query") || "";
+
+        const page = Number(url.searchParams.get("page") || "1");
+
+        if (!["iq", "tr"].includes(country)) {
+          return Response.json({
+            success: false,
+            error: "Country must be iq or tr"
+          }, { status: 400 });
+        }
+
+        if (!query.trim()) {
+          return Response.json({
+            success: false,
+            error: "Search query is required"
+          }, { status: 400 });
+        }
+
+        if (!Number.isInteger(page) || page < 1 || page > 100) {
+          return Response.json({
+            success: false,
+            error: "Page must be between 1 and 100"
+          }, { status: 400 });
+        }
+
+        const apiUrl = new URL(
+          "https://api.api.sh/opensooq/v1/search"
+        );
+
+        apiUrl.searchParams.set("country", country);
+        apiUrl.searchParams.set("query", query.trim());
+        apiUrl.searchParams.set("lang", "ar");
+        apiUrl.searchParams.set("page", String(page));
+
+        const response = await fetch(apiUrl.toString(), {
+          method: "GET",
+          headers: {
+            "x-api-key": env.API_SH_KEY,
+            "Accept": "application/json"
+          },
+          signal: AbortSignal.timeout(30000)
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          return Response.json({
+            success: false,
+            country,
+            http_status: response.status,
+            error: data.error || "OpenSooq API request failed"
+          }, { status: response.status });
+        }
+
+        return Response.json({
+          success: true,
+          source: "API.SH OpenSooq",
+          country,
+          query,
+          total: data.total ?? 0,
+          count: data.count ?? (data.listings || []).length,
+          page: data.page ?? page,
+          next_page: data.next_page ?? null,
+          credits_used: data.credits_used ?? null,
+          listings: (data.listings || []).slice(0, 30)
+        });
+
+      } catch (error) {
+        return Response.json({
+          success: false,
+          error: error.message
+        }, { status: 500 });
+      }
+    }
+
+    // 11. Existing setup endpoint
     if (url.pathname === "/api/setup-db") {
       try {
         await env.DB.prepare(`
